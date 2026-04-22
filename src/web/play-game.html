@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Centaur Play - Live Game</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background-color: #1a1a1a;
+      color: #e0e0e0;
+      overflow-x: hidden;
+      padding-top: 60px;
+    }
+    .header {
+      position: fixed; top: 0; left: 0; right: 0; height: 60px;
+      background: #2a2a2a; border-bottom: 1px solid #444;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 15px; z-index: 1000;
+    }
+    .header h1 { font-size: 18px; font-weight: 600; }
+    .header-controls { display: flex; align-items: center; gap: 12px; }
+    .back-btn {
+      background: #444; color: white; border: none;
+      padding: 6px 12px; border-radius: 4px; cursor: pointer;
+      font-size: 14px; text-decoration: none;
+    }
+    .back-btn:hover { background: #555; }
+    .main-content {
+      padding: 15px; max-width: 1200px; margin: 0 auto;
+    }
+    .board-container {
+      background: #2a2a2a; border-radius: 8px; padding: 15px; margin-bottom: 15px;
+    }
+    .board-header {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;
+    }
+    .turn-info { font-size: 16px; font-weight: 600; }
+    .timer-display {
+      font-size: 14px; font-weight: 600; padding: 4px 10px;
+      border-radius: 4px; background: #333;
+    }
+    .timer-display.urgent { color: #f44336; background: rgba(244, 67, 54, 0.15); }
+    .timer-display.normal { color: #4CAF50; }
+    .timer-display.idle { color: #888; }
+    .ping-display { font-size: 11px; color: #666; text-align: right; margin-top: 2px; }
+    .canvas-wrapper {
+      width: 100%; display: flex; justify-content: center;
+      margin-bottom: 12px; position: relative;
+    }
+    #gameCanvas {
+      border: 2px solid #888; background: #ffffff;
+      max-width: 100%; height: auto; cursor: pointer;
+    }
+    #boardOverlay {
+      position: absolute; top: 0; left: 0; pointer-events: none;
+      z-index: 5;
+    }
+    .cell-button {
+      position: absolute; background: transparent; border: none;
+      cursor: pointer; pointer-events: auto; transition: all 0.2s;
+    }
+    .cell-button:hover { background: rgba(255, 255, 255, 0.1); }
+    .snake-info-container { margin-bottom: 15px; }
+    .snake-info-list {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;
+    }
+    .snake-info-item {
+      background: #2a2a2a; border-radius: 6px; padding: 8px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .snake-color-box {
+      width: 20px; height: 20px; border-radius: 4px;
+      border: 2px solid #444; flex-shrink: 0;
+    }
+    .snake-details { flex: 1; min-width: 0; }
+    .snake-name {
+      font-weight: 600; font-size: 13px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .snake-stats { font-size: 11px; color: #888; display: flex; gap: 6px; }
+    .selected-snake-panel {
+      background: #2a2a2a; border-radius: 8px; padding: 15px; margin-bottom: 15px;
+      border: 2px solid #555;
+    }
+    .selected-snake-panel.active { border-color: #4CAF50; }
+    .selected-snake-header {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+    }
+    .selected-snake-name { font-size: 16px; font-weight: 600; }
+    .no-selection-msg {
+      text-align: center; padding: 20px; color: #666; font-size: 14px;
+    }
+    .move-controls {
+      background: #2a2a2a; border-radius: 8px; padding: 15px; margin-bottom: 15px;
+    }
+    .move-controls h3 {
+      font-size: 15px; margin-bottom: 10px; color: #4CAF50;
+    }
+    .move-buttons {
+      display: grid; grid-template-columns: 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr; gap: 8px;
+      max-width: 280px; margin: 0 auto 15px;
+    }
+    .move-button {
+      padding: 10px; background: #333; color: white;
+      border: 2px solid #444; border-radius: 6px;
+      cursor: pointer; font-size: 14px; text-align: center;
+      transition: all 0.2s;
+    }
+    .move-button:hover:not(:disabled) { background: #444; }
+    .move-button.selected {
+      background: rgba(156, 39, 176, 0.2) !important;
+      border: 5px solid #9C27B0 !important;
+      box-shadow: 0 0 15px rgba(156, 39, 176, 0.8), inset 0 0 10px rgba(156, 39, 176, 0.3) !important;
+      z-index: 10; position: relative;
+    }
+    .move-button.committed {
+      background: rgba(156, 39, 176, 0.3) !important;
+      border-color: #9C27B0 !important;
+    }
+    .move-button:disabled { opacity: 0.3; cursor: not-allowed; }
+    .move-button .score {
+      font-size: 11px; color: #aaa; display: block; margin-top: 3px;
+    }
+    .submit-section {
+      display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 10px;
+    }
+    .submit-btn {
+      background: #4CAF50; color: white; border: none;
+      padding: 12px 32px; border-radius: 6px; cursor: pointer;
+      font-size: 16px; font-weight: 600; transition: all 0.2s;
+    }
+    .submit-btn:hover { background: #45a049; }
+    .submit-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .submit-btn .shortcut {
+      font-size: 11px; font-weight: 400; opacity: 0.7; margin-left: 6px;
+    }
+    .decision-stats {
+      background: #2a2a2a; border-radius: 8px; padding: 15px; overflow-x: auto;
+    }
+    .decision-stats h3 { font-size: 15px; margin-bottom: 10px; color: #4CAF50; }
+    .stats-table {
+      width: 100%; border-collapse: collapse; font-size: 13px;
+    }
+    .stats-table th, .stats-table td {
+      padding: 6px 8px; text-align: left; border-bottom: 1px solid #444;
+    }
+    .stats-table th { background: #333; font-weight: 600; }
+    .stats-table tr:last-child td { border-bottom: none; }
+    .stats-table .total-row { font-weight: 600; background: #333; }
+    .connection-status {
+      position: fixed; bottom: 10px; right: 10px;
+      padding: 6px 12px; border-radius: 4px; font-size: 12px;
+      z-index: 1000;
+    }
+    .connection-status.connected { background: #1b5e20; color: #a5d6a7; }
+    .connection-status.disconnected { background: #b71c1c; color: #ef9a9a; }
+    .connection-status.connecting { background: #e65100; color: #ffcc80; }
+    .waiting-overlay {
+      text-align: center; padding: 40px; color: #666;
+    }
+    .waiting-overlay h2 { margin-bottom: 10px; }
+    .connected-users {
+      display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+    }
+    .user-dot {
+      width: 12px; height: 12px; border-radius: 50%;
+      border: 1px solid #666;
+    }
+    .user-dot.you {
+      width: 24px; height: 24px;
+      border: 2px solid #fff;
+      cursor: pointer;
+      margin-left: 4px;
+    }
+    .confirm-dialog-overlay {
+      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.6); z-index: 2000;
+      justify-content: center; align-items: center;
+    }
+    .confirm-dialog-overlay.active { display: flex; }
+    .confirm-dialog {
+      background: #2a2a2a; border: 1px solid #666; border-radius: 8px;
+      padding: 24px; max-width: 400px; text-align: center;
+    }
+    .confirm-dialog h3 { margin-bottom: 12px; }
+    .confirm-dialog p { margin-bottom: 16px; color: #aaa; }
+    .confirm-dialog-buttons { display: flex; gap: 12px; justify-content: center; }
+    .confirm-dialog-buttons button {
+      padding: 8px 20px; border-radius: 4px; border: none; cursor: pointer;
+      font-size: 14px;
+    }
+    .confirm-btn { background: #4CAF50; color: white; }
+    .cancel-btn { background: #444; color: #ccc; }
+    .committed-cell-checkmark {
+      position: absolute; pointer-events: none;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; z-index: 15;
+      background: rgba(156, 39, 176, 0.25);
+      border: 3px solid #9C27B0;
+      border-radius: 4px;
+    }
+    @media (min-width: 768px) {
+      .main-content { padding: 20px; }
+      .board-container { display: flex; gap: 20px; }
+      .board-left { flex: 1; }
+      .board-right { width: 300px; }
+      #gameCanvas { max-width: 600px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <a href="/play" class="back-btn">&larr; Games</a>
+    <h1 id="pageTitle">Live Game</h1>
+    <div class="header-controls">
+      <div class="connected-users" id="connectedUsers"></div>
+    </div>
+  </div>
+
+  <div class="main-content" id="mainContent">
+    <div class="waiting-overlay" id="waitingOverlay">
+      <h2>Connecting...</h2>
+      <p>Waiting for game data</p>
+    </div>
+
+    <div id="gameUI" style="display: none;">
+      <div class="board-container">
+        <div class="board-left">
+          <div class="board-header">
+            <div class="turn-info">Turn: <span id="currentTurn">0</span></div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <div id="firstMoveIndicator" style="display: none; background: #ff9800; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; white-space: nowrap;">FIRST MOVE — ALL SNAKES HELD</div>
+              <div class="timer-display idle" id="timerDisplay">--</div>
+              <div class="ping-display" id="pingDisplay"></div>
+            </div>
+          </div>
+          <div class="canvas-wrapper">
+            <canvas id="gameCanvas" width="550" height="550"></canvas>
+            <div id="boardOverlay"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="snake-info-container">
+        <div class="snake-info-list" id="snakeInfoList"></div>
+      </div>
+
+      <div class="selected-snake-panel" id="selectedSnakePanel">
+        <div id="noSelectionMsg" class="no-selection-msg">
+          Click on one of your snakes to select and control it
+        </div>
+        <div id="selectionUI" style="display: none;">
+          <div class="selected-snake-header">
+            <span class="selected-snake-name" id="selectedSnakeName"></span>
+          </div>
+
+          <div class="move-controls" id="moveControls">
+            <h3>Move Selection</h3>
+            <div class="move-buttons" id="moveButtons"></div>
+            <div class="submit-section">
+              <button class="submit-btn" id="submitBtn" onclick="submitMove()" disabled>
+                Submit Move <span class="shortcut">[Space]</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="decision-stats">
+            <h3>Decision Breakdown</h3>
+            <table class="stats-table">
+              <thead>
+                <tr>
+                  <th>Component</th>
+                  <th>Value</th>
+                  <th>Weight</th>
+                  <th>Weighted</th>
+                  <th>Impact</th>
+                </tr>
+              </thead>
+              <tbody id="statsTableBody">
+                <tr>
+                  <td colspan="5" style="text-align: center; color: #888;">Waiting for turn data...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="connection-status connecting" id="connectionStatus">Connecting...</div>
+
+  <div class="confirm-dialog-overlay" id="confirmDialog">
+    <div class="confirm-dialog">
+      <h3>Snake Already Selected</h3>
+      <p id="confirmDialogText">Another user is controlling this snake. Take over control?</p>
+      <div class="confirm-dialog-buttons">
+        <button class="confirm-btn" id="confirmTakeoverBtn">Take Over</button>
+        <button class="cancel-btn" id="cancelTakeoverBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/board-renderer.js"></script>
+  <script>
+    const pathParts = window.location.pathname.split('/');
+    const gameId = pathParts[2] || '';
+
+    if (!sessionStorage.getItem('centaurUserId')) {
+      sessionStorage.setItem('centaurUserId', crypto.randomUUID());
+    }
+    const userId = sessionStorage.getItem('centaurUserId');
+
+    let ws = null;
+    let moveState = null;
+    let currentGameState = null;
+    let moveSubmitted = false;
+    let userSelectedMove = null;
+    let turnTimerInterval = null;
+    let turnExpiryTime = null;
+    let measuredPing = 0;
+    let reconnectTimer = null;
+    let selectedSnakeId = null;
+    let myColor = '#888888';
+    let controlledSnakeIds = new Set();
+    let selections = {};
+    let connectedUsers = [];
+    let controlledSnakeTurnData = {};
+    let contestedSnakeId = null;
+    let analyticsFrozen = false;
+
+    document.getElementById('pageTitle').textContent = `Game ${gameId}`;
+
+    function connectWebSocket() {
+      const statusEl = document.getElementById('connectionStatus');
+      statusEl.className = 'connection-status connecting';
+      statusEl.textContent = 'Connecting...';
+
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+      ws.onopen = () => {
+        statusEl.className = 'connection-status connected';
+        statusEl.textContent = 'Connected';
+        ws.send(JSON.stringify({ type: 'subscribe-game', gameId, userId }));
+        if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          handleWSMessage(msg);
+        } catch (e) {
+          console.error('WS message parse error:', e);
+        }
+      };
+
+      ws.onclose = () => {
+        statusEl.className = 'connection-status disconnected';
+        statusEl.textContent = 'Disconnected';
+        reconnectTimer = setTimeout(connectWebSocket, 2000);
+      };
+
+      ws.onerror = () => {
+        statusEl.className = 'connection-status disconnected';
+        statusEl.textContent = 'Error';
+      };
+    }
+
+    function handleWSMessage(msg) {
+      switch (msg.type) {
+        case 'game-subscribed':
+          myColor = msg.userColor || '#888888';
+          if (msg.boardState) {
+            currentGameState = msg.boardState;
+          }
+          if (msg.controlledSnakes) {
+            controlledSnakeIds = new Set(msg.controlledSnakes.map(s => s.id));
+            for (const cs of msg.controlledSnakes) {
+              if (cs.turnData) {
+                controlledSnakeTurnData[cs.id] = cs;
+              }
+            }
+          }
+          if (msg.connectedUsers) {
+            connectedUsers = msg.connectedUsers;
+            renderConnectedUsers();
+          }
+          if (msg.selections) {
+            selections = msg.selections;
+          }
+          measuredPing = msg.measuredPing || 0;
+          turnExpiryTime = msg.turnExpiryTime || null;
+          if (currentGameState) {
+            showGameUI();
+          }
+          break;
+
+        case 'board-update':
+          currentGameState = msg.gameState;
+          turnExpiryTime = msg.turnExpiryTime || null;
+          measuredPing = msg.measuredPing || 0;
+          if (msg.selections) {
+            selections = msg.selections;
+          }
+
+          for (const snakeId of controlledSnakeIds) {
+            const csData = controlledSnakeTurnData[snakeId];
+            if (csData) {
+              csData.moveCommitted = false;
+              csData.committedMove = null;
+            }
+          }
+          moveSubmitted = false;
+          userSelectedMove = null;
+          analyticsFrozen = false;
+
+          document.getElementById('currentTurn').textContent = msg.turn;
+          document.getElementById('firstMoveIndicator').style.display = (msg.turn === 0) ? 'block' : 'none';
+          startTurnTimer();
+          renderGameBoard();
+          renderSnakeInfo();
+          if (selectedSnakeId) {
+            updateMoveControls();
+          }
+          break;
+
+        case 'snake-turn-update': {
+          const snakeId = msg.snakeId;
+          controlledSnakeTurnData[snakeId] = {
+            turnData: {
+              moveEvaluations: msg.moveEvaluations,
+              territoryCells: msg.territoryCells,
+              safeMoves: msg.safeMoves,
+              botRecommendation: msg.botRecommendation,
+              timestamp: msg.timestamp,
+            },
+            moveCommitted: msg.moveCommitted,
+            committedMove: msg.committedMove,
+          };
+
+          if (snakeId === selectedSnakeId) {
+            setupMoveStateForSnake(snakeId);
+            updateMoveControls();
+            renderGameBoard();
+          }
+          break;
+        }
+
+        case 'snake-selected': {
+          if (msg.snakeId) {
+            selectedSnakeId = msg.snakeId;
+            if (msg.turnData) {
+              controlledSnakeTurnData[msg.snakeId] = {
+                turnData: msg.turnData,
+                moveCommitted: msg.moveCommitted,
+                committedMove: msg.committedMove,
+              };
+            }
+            moveSubmitted = msg.moveCommitted || false;
+            userSelectedMove = msg.stagedMove || null;
+            analyticsFrozen = msg.moveCommitted || false;
+            setupMoveStateForSnake(msg.snakeId);
+            showSelectionUI();
+            renderGameBoard();
+          }
+          break;
+        }
+
+        case 'selections-update':
+          selections = msg.selections || {};
+          connectedUsers = msg.connectedUsers || [];
+          renderConnectedUsers();
+          renderGameBoard();
+
+          if (selectedSnakeId) {
+            const sel = selections[selectedSnakeId];
+            if (!sel || (sel.userId !== userId)) {
+              selectedSnakeId = null;
+              moveState = null;
+              moveSubmitted = false;
+              userSelectedMove = null;
+              analyticsFrozen = false;
+              hideSelectionUI();
+            }
+          }
+          break;
+
+        case 'selection-contested':
+          contestedSnakeId = msg.snakeId;
+          document.getElementById('confirmDialog').classList.add('active');
+          break;
+
+        case 'selection-revoked':
+          if (selectedSnakeId === msg.snakeId) {
+            selectedSnakeId = null;
+            moveState = null;
+            moveSubmitted = false;
+            userSelectedMove = null;
+            analyticsFrozen = false;
+            hideSelectionUI();
+          }
+          break;
+
+        case 'move-submitted':
+          if (msg.success && msg.snakeId === selectedSnakeId) {
+            moveSubmitted = true;
+            analyticsFrozen = true;
+            const csData = controlledSnakeTurnData[msg.snakeId];
+            if (csData) {
+              csData.moveCommitted = true;
+              csData.committedMove = msg.move;
+            }
+            updateMoveControls();
+            renderGameBoard();
+          }
+          break;
+
+        case 'move-committed':
+          if (msg.snakeId) {
+            const csData = controlledSnakeTurnData[msg.snakeId];
+            if (csData) {
+              csData.moveCommitted = true;
+              csData.committedMove = msg.move;
+            }
+            if (msg.snakeId === selectedSnakeId) {
+              moveSubmitted = true;
+              analyticsFrozen = true;
+              updateMoveControls();
+              renderGameBoard();
+
+            }
+          }
+          break;
+
+        case 'pong':
+          break;
+      }
+    }
+
+    function showGameUI() {
+      document.getElementById('waitingOverlay').style.display = 'none';
+      document.getElementById('gameUI').style.display = 'block';
+      const turn = currentGameState?.turn || 0;
+      document.getElementById('currentTurn').textContent = turn;
+      document.getElementById('firstMoveIndicator').style.display = (turn === 0) ? 'block' : 'none';
+      renderGameBoard();
+      renderSnakeInfo();
+      startTurnTimer();
+    }
+
+    function setupMoveStateForSnake(snakeId) {
+      const csData = controlledSnakeTurnData[snakeId];
+      if (!csData || !csData.turnData || !currentGameState) {
+        moveState = null;
+        return;
+      }
+
+      const td = csData.turnData;
+      const snake = currentGameState.board.snakes.find(s => s.id === snakeId);
+      if (!snake) {
+        moveState = null;
+        return;
+      }
+
+      const head = snake.head || snake.body[0];
+      const evalData = {
+        evaluations: td.moveEvaluations || [],
+        territoryCells: td.territoryCells || {}
+      };
+
+      moveState = BoardRenderer.processMoveEvaluations(evalData, td.safeMoves || [], head, null);
+
+      if (csData.moveCommitted && csData.committedMove) {
+        moveState.selectedMove = csData.committedMove;
+        moveSubmitted = true;
+        analyticsFrozen = true;
+      } else {
+        moveSubmitted = false;
+        analyticsFrozen = false;
+        if (userSelectedMove) {
+          moveState.selectedMove = userSelectedMove;
+        } else {
+          const bestMove = getBestBotMove();
+          if (bestMove) {
+            moveState.selectedMove = bestMove;
+          }
+        }
+      }
+    }
+
+    function showSelectionUI() {
+      document.getElementById('noSelectionMsg').style.display = 'none';
+      document.getElementById('selectionUI').style.display = 'block';
+      document.getElementById('selectedSnakePanel').classList.add('active');
+
+      const snake = currentGameState?.board.snakes.find(s => s.id === selectedSnakeId);
+      const csInfo = controlledSnakeTurnData[selectedSnakeId];
+      const name = snake?.name || csInfo?.name || selectedSnakeId;
+      const emoji = snake?.emoji || csInfo?.emoji || '\u{1F40D}';
+      document.getElementById('selectedSnakeName').textContent = `${emoji} ${name}`;
+
+      updateMoveControls();
+    }
+
+    function hideSelectionUI() {
+      document.getElementById('noSelectionMsg').style.display = 'block';
+      document.getElementById('selectionUI').style.display = 'none';
+      document.getElementById('selectedSnakePanel').classList.remove('active');
+      clearOverlayCheckmarks();
+    }
+
+    function renderConnectedUsers() {
+      const container = document.getElementById('connectedUsers');
+      const others = connectedUsers.filter(u => u.userId !== userId);
+      const me = connectedUsers.find(u => u.userId === userId);
+
+      let html = others.map(u => {
+        const label = u.nickname || u.userId.substring(0, 6);
+        return `<div class="user-dot" style="background: ${u.color};" title="${label}"></div>`;
+      }).join('');
+
+      if (me) {
+        const myLabel = me.nickname ? `${me.nickname} (you)` : `${me.userId.substring(0, 6)} (you)`;
+        html += `<div class="user-dot you" id="myUserDot" style="background: ${me.color};" title="${myLabel}"></div>`;
+      }
+
+      container.innerHTML = html;
+
+      const myDot = document.getElementById('myUserDot');
+      if (myDot) {
+        myDot.addEventListener('click', () => {
+          const me = connectedUsers.find(u => u.userId === userId);
+          const current = me?.nickname || '';
+          const nickname = prompt('Set your nickname (leave empty to clear):', current);
+          if (nickname !== null) {
+            ws.send(JSON.stringify({ type: 'set-nickname', nickname }));
+          }
+        });
+      }
+    }
+
+    function renderGameBoard() {
+      if (!currentGameState) return;
+      const canvas = document.getElementById('gameCanvas');
+
+      const selectionGlows = {};
+      for (const [snakeId, sel] of Object.entries(selections)) {
+        if (sel && sel.color) {
+          selectionGlows[snakeId] = sel.color;
+        }
+      }
+
+      const renderMoveState = moveSubmitted ? null : moveState;
+      const cellSize = BoardRenderer.renderBoard(canvas, currentGameState, renderMoveState, {
+        snakeId: selectedSnakeId,
+        showChosenArrow: false,
+        controlledSnakeIds: controlledSnakeIds,
+        selectionGlows: selectionGlows,
+      });
+
+      if (selectedSnakeId && moveState && !moveSubmitted) {
+        BoardRenderer.createBoardOverlay(
+          document.getElementById('boardOverlay'), canvas,
+          currentGameState.board, moveState, selectMove
+        );
+      } else {
+        document.getElementById('boardOverlay').innerHTML = '';
+      }
+
+      renderCommittedCheckmarks(cellSize);
+    }
+
+    function renderCommittedCheckmarks(cellSize) {
+      clearOverlayCheckmarks();
+      if (!selectedSnakeId || !moveSubmitted || !moveState) return;
+
+      const csData = controlledSnakeTurnData[selectedSnakeId];
+      if (!csData || !csData.committedMove) return;
+
+      const move = moveState.moves[csData.committedMove];
+      if (!move || !move.position) return;
+
+      const canvas = document.getElementById('gameCanvas');
+      const board = currentGameState.board;
+      const displayWidth = canvas.clientWidth || canvas.width;
+      const displayHeight = canvas.clientHeight || canvas.height;
+      const displayCellSize = Math.min(displayWidth / board.width, displayHeight / board.height);
+
+      const x = move.position.x * displayCellSize;
+      const y = (board.height - 1 - move.position.y) * displayCellSize;
+
+      const checkmark = document.createElement('div');
+      checkmark.className = 'committed-cell-checkmark';
+      checkmark.style.left = (canvas.offsetLeft + x) + 'px';
+      checkmark.style.top = (canvas.offsetTop + y) + 'px';
+      checkmark.style.width = displayCellSize + 'px';
+      checkmark.style.height = displayCellSize + 'px';
+      checkmark.textContent = '\u2713';
+      checkmark.style.color = '#9C27B0';
+
+      const wrapper = document.querySelector('.canvas-wrapper');
+      wrapper.appendChild(checkmark);
+    }
+
+    function clearOverlayCheckmarks() {
+      document.querySelectorAll('.committed-cell-checkmark').forEach(el => el.remove());
+    }
+
+    function renderSnakeInfo() {
+      if (!currentGameState) return;
+      BoardRenderer.renderSnakeInfo(
+        document.getElementById('snakeInfoList'), currentGameState, selectedSnakeId
+      );
+    }
+
+    function updateMoveControls() {
+      if (!selectedSnakeId || !moveState) return;
+
+      if (moveSubmitted) {
+        const csData = controlledSnakeTurnData[selectedSnakeId];
+        const committedDir = csData?.committedMove;
+
+        BoardRenderer.renderMoveButtons(
+          document.getElementById('moveButtons'), moveState, () => {}
+        );
+
+        if (committedDir) {
+          const buttons = document.querySelectorAll('#moveButtons .move-button');
+          buttons.forEach(btn => {
+            btn.disabled = true;
+            const dir = btn.getAttribute('onclick')?.match(/'(\w+)'/)?.[1];
+            if (dir === committedDir) {
+              btn.classList.add('committed');
+              btn.innerHTML = btn.innerHTML.replace(/<\/button>/, ' \u2713');
+            }
+          });
+
+          document.querySelectorAll('#moveButtons .move-button').forEach(btn => {
+            const text = btn.textContent.trim().toLowerCase();
+            if (['up', 'down', 'left', 'right'].some(d => text.startsWith(d))) {
+              const dir = ['up', 'down', 'left', 'right'].find(d => text.startsWith(d));
+              if (dir === committedDir) {
+                btn.classList.add('committed');
+              }
+              btn.disabled = true;
+              btn.style.cursor = 'not-allowed';
+            }
+          });
+        }
+
+        const submitBtn = document.getElementById('submitBtn');
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = 'Move Committed \u2713';
+      } else {
+        BoardRenderer.renderMoveButtons(
+          document.getElementById('moveButtons'), moveState, selectMove
+        );
+        updateSubmitButton();
+      }
+
+      if (!analyticsFrozen) {
+        const autoSelectedMove = moveState.selectedMove ? moveState.moves[moveState.selectedMove] : null;
+        BoardRenderer.updateStatsTable(
+          document.getElementById('statsTableBody'), autoSelectedMove || null, moveState
+        );
+      }
+    }
+
+    function selectMove(direction) {
+      if (moveSubmitted || !selectedSnakeId) return;
+      userSelectedMove = direction;
+      moveState.selectedMove = direction;
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'select-move', snakeId: selectedSnakeId, move: direction }));
+      }
+
+      updateMoveControls();
+      renderGameBoard();
+
+      const move = moveState.moves[direction];
+      if (move) {
+        BoardRenderer.updateStatsTable(
+          document.getElementById('statsTableBody'), move, moveState
+        );
+      }
+    }
+
+    function submitMove() {
+      if (moveSubmitted || !selectedSnakeId) return;
+      const moveToSubmit = userSelectedMove || getBestBotMove();
+      if (!moveToSubmit) return;
+
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        const submittedSnakeId = selectedSnakeId;
+        ws.send(JSON.stringify({ type: 'submit-move', snakeId: selectedSnakeId, move: moveToSubmit }));
+        moveSubmitted = true;
+        analyticsFrozen = true;
+        if (moveState) {
+          moveState.selectedMove = moveToSubmit;
+        }
+        const csData = controlledSnakeTurnData[selectedSnakeId];
+        if (csData) {
+          csData.moveCommitted = true;
+          csData.committedMove = moveToSubmit;
+        }
+        updateMoveControls();
+        renderGameBoard();
+
+      }
+    }
+
+    function getBestBotMove() {
+      if (!moveState) return null;
+      let bestMove = null;
+      let bestScore = -Infinity;
+      for (const move of Object.values(moveState.moves)) {
+        if ((move.isSafe || move.isEvaluated) && move.displayScore != null && move.displayScore > bestScore) {
+          bestScore = move.displayScore;
+          bestMove = move.direction;
+        }
+      }
+      return bestMove;
+    }
+
+    function updateSubmitButton() {
+      const btn = document.getElementById('submitBtn');
+      if (moveSubmitted) {
+        btn.disabled = true;
+        btn.innerHTML = 'Move Committed \u2713';
+      } else if (userSelectedMove) {
+        btn.disabled = false;
+        btn.innerHTML = `Submit ${userSelectedMove.toUpperCase()} <span class="shortcut">[Space]</span>`;
+      } else {
+        btn.disabled = false;
+        btn.innerHTML = 'Submit Best Move <span class="shortcut">[Space]</span>';
+      }
+    }
+
+    function startTurnTimer() {
+      if (turnTimerInterval) clearInterval(turnTimerInterval);
+      const timerEl = document.getElementById('timerDisplay');
+      const pingEl = document.getElementById('pingDisplay');
+
+      turnTimerInterval = setInterval(() => {
+        pingEl.textContent = `Ping: ${measuredPing}ms`;
+
+        if (!turnExpiryTime || moveSubmitted) {
+          timerEl.className = 'timer-display idle';
+          timerEl.textContent = moveSubmitted ? 'Committed' : '--';
+          return;
+        }
+
+        const remaining = Math.max(0, turnExpiryTime - Date.now());
+        const seconds = (remaining / 1000).toFixed(1);
+        timerEl.textContent = `${seconds}s`;
+
+        if (remaining < 500) {
+          timerEl.className = 'timer-display urgent';
+        } else {
+          timerEl.className = 'timer-display normal';
+        }
+
+        if (remaining <= 0) {
+          timerEl.textContent = 'Time!';
+          timerEl.className = 'timer-display urgent';
+        }
+      }, 50);
+    }
+
+    function handleCanvasClick(event) {
+      if (!currentGameState) return;
+
+      const canvas = document.getElementById('gameCanvas');
+      const rect = canvas.getBoundingClientRect();
+      const board = currentGameState.board;
+      const cellSize = Math.min(rect.width / board.width, rect.height / board.height);
+      const clickX = event.clientX - rect.left;
+      const clickY = event.clientY - rect.top;
+      const boardX = Math.floor(clickX / cellSize);
+      const boardY = board.height - 1 - Math.floor(clickY / cellSize);
+
+      for (const snake of board.snakes) {
+        if (!controlledSnakeIds.has(snake.id)) continue;
+        for (const segment of snake.body) {
+          if (segment.x === boardX && segment.y === boardY) {
+            if (snake.id === selectedSnakeId) return;
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: 'select-snake', snakeId: snake.id }));
+            }
+            return;
+          }
+        }
+      }
+
+      if (selectedSnakeId) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'deselect' }));
+        }
+        selectedSnakeId = null;
+        moveState = null;
+        moveSubmitted = false;
+        userSelectedMove = null;
+        analyticsFrozen = false;
+        hideSelectionUI();
+        renderGameBoard();
+      }
+    }
+
+    document.getElementById('confirmTakeoverBtn').addEventListener('click', () => {
+      if (contestedSnakeId && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'select-snake', snakeId: contestedSnakeId, force: true }));
+      }
+      document.getElementById('confirmDialog').classList.remove('active');
+      contestedSnakeId = null;
+    });
+
+    document.getElementById('cancelTakeoverBtn').addEventListener('click', () => {
+      document.getElementById('confirmDialog').classList.remove('active');
+      contestedSnakeId = null;
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (document.getElementById('confirmDialog').classList.contains('active')) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('confirmTakeoverBtn').click();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          document.getElementById('cancelTakeoverBtn').click();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (selectedSnakeId && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'deselect' }));
+          selectedSnakeId = null;
+          moveState = null;
+          moveSubmitted = false;
+          userSelectedMove = null;
+          analyticsFrozen = false;
+          hideSelectionUI();
+          renderGameBoard();
+        }
+        return;
+      }
+
+      if (!selectedSnakeId || moveSubmitted) return;
+
+      switch (e.key) {
+        case 'ArrowUp':
+        case 'w':
+        case 'W':
+          e.preventDefault(); selectMove('up'); break;
+        case 'ArrowDown':
+        case 's':
+        case 'S':
+          e.preventDefault(); selectMove('down'); break;
+        case 'ArrowLeft':
+        case 'a':
+        case 'A':
+          e.preventDefault(); selectMove('left'); break;
+        case 'ArrowRight':
+        case 'd':
+        case 'D':
+          e.preventDefault(); selectMove('right'); break;
+        case ' ':
+          e.preventDefault(); submitMove(); break;
+      }
+    });
+
+    document.getElementById('gameCanvas').addEventListener('click', handleCanvasClick);
+
+    setInterval(() => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'ping', clientTime: Date.now() }));
+      }
+    }, 5000);
+
+    connectWebSocket();
+  </script>
+</body>
+</html>
